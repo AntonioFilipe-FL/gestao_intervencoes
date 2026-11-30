@@ -39,7 +39,10 @@ export function KitCheck({ rows, warehouses, canWrite }: { rows: KitCheckRow[]; 
     const desc = (r: KitCheckRow) => {
       const q = Number(val[key(r)]); const d = q - r.current; const from = src[key(r)]
       if (!from) return `${r.warehouse} · ${r.item}: ${r.current} → ${q} (contagem)`
-      return `${r.warehouse} · ${r.item}: ${r.current} → ${q} — ${d >= 0 ? `${d} vêm de ${whName(from)}` : `${-d} vão para ${whName(from)}`}`
+      // como fica o outro armazém (se for A1/A2, sabe-se o stock e os kits)
+      const o = rows.find((x) => x.item_id === r.item_id && x.warehouse_id === from)
+      const after = o ? ` (${whName(from)} fica com ${o.current - d}${o.current - d < o.expected ? ` — ATENÇÃO: os kits de lá pedem ${o.expected}` : ''})` : ''
+      return `${r.warehouse} · ${r.item}: ${r.current} → ${q} — ${d >= 0 ? `${d} vêm de ${whName(from)}` : `${-d} vão para ${whName(from)}`}${after}`
     }
     if (!confirm(`Acertar ${lines.length} acessório(s)?\n\n${picked.slice(0, 12).map(desc).join('\n')}${picked.length > 12 ? '\n…' : ''}`)) return
     start(async () => {
@@ -56,6 +59,14 @@ export function KitCheck({ rows, warehouses, canWrite }: { rows: KitCheckRow[]; 
         <label className="flex items-center gap-2 fc-small">
           <input type="checkbox" checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)} /> Só com diferença
         </label>
+        {canWrite && (
+          <select value="" onChange={(e) => { const v = e.target.value; if (v === '') return; setSrc((s) => ({ ...s, ...Object.fromEntries(picked.map((r) => [key(r), v === '-' || v === r.warehouse_id ? '' : v])) })) }}
+            className="h-[26px] rounded-[2px] border border-fc-dark-40 bg-fc-grey-80 px-2 text-[13px]" title="Escolher a Diferença de todas as linhas marcadas">
+            <option value="">Diferença dos marcados…</option>
+            <option value="-">Contagem (só o próprio armazém)</option>
+            {warehouses.map((w) => <option key={w.id} value={w.id}>De / para {w.name}</option>)}
+          </select>
+        )}
         {canWrite && <Button disabled={busy || !picked.length} onClick={apply}>{busy ? 'A acertar…' : `Acertar ${picked.length || ''}`}</Button>}
       </CardHeader>
       <CardContent className="space-y-3">
