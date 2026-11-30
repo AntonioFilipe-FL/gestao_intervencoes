@@ -228,20 +228,46 @@ export async function getKitCheck() {
     order by wh.name, lower(i.name)`
 }
 
-/** Acerta (contagem) vários acessórios de uma vez — usado pela conferência dos kits */
-export async function applyKitCounts(lines: { itemId: string; warehouseId: string; quantity: number }[]) {
+/**
+ * Acerta vários acessórios de uma vez (conferência dos kits). Para cada linha:
+ *   - sem fromWarehouseId → contagem: o armazém fica com a quantidade indicada (a diferença não sai de lado nenhum);
+ *   - com fromWarehouseId → transferência da diferença: o que falta vem desse armazém (e o que sobra vai para lá),
+ *     para os acessórios não aparecerem do nada nem ficarem a mais no outro armazém.
+ */
+export async function applyKitCounts(lines: { itemId: string; warehouseId: string; quantity: number; fromWarehouseId?: string }[]) {
   try {
     const user = await requirePerm('accessories', 'write')
     const ok = lines.filter((l) => l.itemId && l.warehouseId && Number.isInteger(l.quantity) && l.quantity >= 0)
     if (!ok.length) throw new Error('Nada para acertar.')
     if (ok.length !== lines.length) throw new Error('Há quantidades inválidas (têm de ser números inteiros ≥ 0).')
+    if (ok.some((l) => l.fromWarehouseId && l.fromWarehouseId === l.warehouseId)) throw new Error('O armazém de onde vem a diferença tem de ser outro.')
     const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
-    await sql`insert into accessory_movements ${sql(ok.map((l) => ({
-      item_id: l.itemId, warehouse_id: l.warehouseId, kind: 'contagem', quantity: l.quantity, moved_at: date,
-      notes: 'Conferência de kits (A1/A2)', created_by: user.email, group_id: null,
-    })))}`
+    const notes = 'Conferência de kits (A1/A2)'
+    // quantidade atual (para calcular a diferença a transferir)
+    const cur = await sql<{ item_id: string; warehouse_id: string; quantity: number }[]>`
+      select item_id, warehouse_id, quantity from accessory_stock
+      where item_id = any(${ok.map((l) => l.itemId)}) and warehouse_id = any(${ok.map((l) => l.warehouseId)})`
+    const rows: Record<string, unknown>[] = []
+    let moved = 0
+    for (const l of ok) {
+      if (!l.fromWarehouseId) {
+        rows.push({ item_id: l.itemId, warehouse_id: l.warehouseId, kind: 'contagem', quantity: l.quantity, moved_at: date, notes, created_by: user.email, group_id: null })
+        continue
+      }
+      const now = cur.find((c) => c.item_id === l.itemId && c.warehouse_id === l.warehouseId)?.quantity ?? 0
+      const diff = l.quantity - now // > 0: vem do outro armazém; < 0: vai para o outro armazém
+      if (!diff) continue
+      const g = randomUUID()
+      rows.push(
+        { item_id: l.itemId, warehouse_id: l.fromWarehouseId, kind: 'transferencia', quantity: -diff, moved_at: date, notes, created_by: user.email, group_id: g },
+        { item_id: l.itemId, warehouse_id: l.warehouseId, kind: 'transferencia', quantity: diff, moved_at: date, notes, created_by: user.email, group_id: g },
+      )
+      moved++
+    }
+    if (!rows.length) throw new Error('Nada para acertar (já está com essas quantidades).')
+    await sql`insert into accessory_movements ${sql(rows)}`
     revalidatePath('/accessories')
-    return { ok: true as const, n: ok.length }
+    return { ok: true as const, n: ok.length, transfers: moved }
   } catch (e) {
     return { ok: false as const, error: (e as Error).message }
   }

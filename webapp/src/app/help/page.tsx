@@ -104,7 +104,7 @@ const SECTIONS: Section[] = [
       <>Um ✓ indica que o armazém já foi contado. Valores a vermelho são negativos (gastou-se mais do que entrou): corrigem-se com uma <b>Contagem</b>.</>,
       <>Os <b>kits</b> entram/saem automaticamente: receção automática (A1), Entregas/Entradas de Material sem acessórios registados, e transferências de equipamento do A1/A2 para um técnico.</>,
       <>Para os kits contarem, cada acessório tem de estar associado a um item em Configurações › Mapeamento de acessórios.</>,
-      <><b>Conferir kits (A1/A2)</b>: para cada acessório de kit, mostra quantos devia haver pelos equipamentos em stock (equipamentos × quantidade no kit) e quantos a app tem. <i>A menos</i> vem marcado para acertar; <i>a mais</i> podem ser acessórios soltos. <b>Acertar</b> regista uma contagem com o valor escolhido. Nas transferências do A1/A2 para um técnico com o kit, a app avisa se a origem não tiver o kit todo.</>,
+      <><b>Conferir kits (A1/A2)</b>: para cada acessório de kit, mostra quantos devia haver pelos equipamentos em stock (equipamentos × quantidade no kit) e quantos a app tem. <i>A menos</i> vem marcado para acertar; <i>a mais</i> podem ser acessórios soltos. <b>Acertar</b>: em <i>Diferença</i> escolhe-se de onde vêm os que faltam (ou para onde vão os que sobram) e fica registada uma transferência — os dois armazéns ficam certos; sem armazém, é uma contagem só deste armazém. Nas transferências do A1/A2 para um técnico com o kit, a app avisa se a origem não tiver o kit todo.</>,
       <>Armazéns inativos (ex.: Stock Frotcom) não aparecem e não contam no total.</>,
     ]} />,
   },
