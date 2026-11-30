@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { locateImeis, registerReception, registerTransfer } from '@/actions/stock'
+import { checkKitShortage, type KitShortage } from '@/actions/accessory-stock'
 
 /** Armazéns Trânsito e Suspensos: só de leitura (espelham as contas "Frotcom Lusitana - Transit" / "- Suspended" da Intranet) */
 const isTransitName = (name: string) => /^\s*(tr[aâ]nsito?|suspensos)\s*$/i.test(name)
@@ -70,6 +71,17 @@ export function StockActions({ warehouses, originWarehouses, equipment }: { ware
     }, 400)
     return () => { alive = false; clearTimeout(t) }
   }, [isAuto, f.imeis, f.to])
+  // aviso: a origem não tem o kit todo (os acessórios ficariam negativos)
+  const [shortage, setShortage] = useState<KitShortage[]>([])
+  useEffect(() => {
+    if (open !== 'transferencia' || withAcc !== 'sim' || !f.to || !f.imeis.trim()) { setShortage([]); return }
+    const origins = isAuto ? picked : f.from ? [f.from] : []
+    let alive = true
+    const t = setTimeout(() => {
+      checkKitShortage({ imeis: f.imeis, fromWarehouseIds: origins, toWarehouseId: f.to }).then((r) => alive && setShortage(r)).catch(() => {})
+    }, 400)
+    return () => { alive = false; clearTimeout(t) }
+  }, [open, withAcc, f.to, f.from, f.imeis, isAuto, picked])
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
   const submit = () =>
@@ -189,6 +201,14 @@ export function StockActions({ warehouses, originWarehouses, equipment }: { ware
                   Só o equipamento
                 </label>
                 <p className="fc-small text-fc-dark-60">Os acessórios do kit só se movimentam nas transferências do A1/A2 para o armazém de um técnico.</p>
+                {withAcc === 'sim' && shortage.length > 0 && (
+                  <div className="space-y-1 border border-fc-warning bg-fc-warning/10 px-3 py-2 fc-small">
+                    <p><b>A origem não tem o kit todo</b> — o stock destes acessórios ficaria negativo:</p>
+                    {shortage.map((s) => <p key={s.warehouse + s.item}>{s.warehouse}: {s.needed}× {s.item} (tem {s.available})</p>)}
+                    <p>Se os acessórios não vão com o equipamento, escolha <b>Só o equipamento</b>.</p>
+                    <Button size="sm" variant="inverse" onClick={() => setWithAcc('nao')}>Mudar para Só o equipamento</Button>
+                  </div>
+                )}
               </div>
             )}
             {open === 'transferencia' && (

@@ -65,7 +65,7 @@ const SECTIONS: Section[] = [
       <H>Transferência</H>
       <L items={[
         <>Origem <b>Automático</b>: a app vê onde está cada IMEI; pode-se escolher um ou vários armazéns de origem (com <i>ver IMEIs</i> em cada um). O destino é sempre um.</>,
-        <>Na transferência escolhe-se <b>Equipamento e acessórios</b> ou <b>Só o equipamento</b>. Do A1/A2 para um técnico, com a primeira opção, os acessórios do kit vão também; com <i>Só o equipamento</i>, ficam no armazém de origem.</>,
+        <>Na transferência escolhe-se <b>Equipamento e acessórios</b> ou <b>Só o equipamento</b>. Do A1/A2 para um técnico, com a primeira opção, os acessórios do kit vão também; com <i>Só o equipamento</i>, ficam no armazém de origem. Se a origem não tiver o kit todo (o stock do acessório ficaria negativo), a transferência e a Picagem avisam e sugerem <i>Só o equipamento</i>.</>,
         <>Opção <b>Atualizar a matrícula na Intranet</b>: muda a matrícula para a nomenclatura do armazém de destino e, se escolhida, transfere para uma conta <i>Frotcom Lusitana…</i> (sem apagar dados). Formatos:
           <L items={[<><code>XX_Ay_ZZZ_12345</code> — RL, RN, LS, CG, TC, PG… (A1/A2 → <b>FL</b>); y = 1 Venda / 2 Aluguer; ZZZ = NOS (PT-Optimus) / VDF (PT-Vodafone); últimos 5 dígitos</>,
             <><code>RMA_Ay_ZZZ12345</code> · <code>ABATE_ZZZ12345</code> · <code>Trash_123456</code> (6 dígitos)</>,
@@ -104,6 +104,7 @@ const SECTIONS: Section[] = [
       <>Um ✓ indica que o armazém já foi contado. Valores a vermelho são negativos (gastou-se mais do que entrou): corrigem-se com uma <b>Contagem</b>.</>,
       <>Os <b>kits</b> entram/saem automaticamente: receção automática (A1), Entregas/Entradas de Material sem acessórios registados, e transferências de equipamento do A1/A2 para um técnico.</>,
       <>Para os kits contarem, cada acessório tem de estar associado a um item em Configurações › Mapeamento de acessórios.</>,
+      <><b>Conferir kits (A1/A2)</b>: para cada acessório de kit, mostra quantos devia haver pelos equipamentos em stock (equipamentos × quantidade no kit) e quantos a app tem. <i>A menos</i> vem marcado para acertar; <i>a mais</i> podem ser acessórios soltos. <b>Acertar</b> regista uma contagem com o valor escolhido. Nas transferências do A1/A2 para um técnico com o kit, a app avisa se a origem não tiver o kit todo.</>,
       <>Armazéns inativos (ex.: Stock Frotcom) não aparecem e não contam no total.</>,
     ]} />,
   },

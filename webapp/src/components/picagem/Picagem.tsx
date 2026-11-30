@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { Camera, CameraOff, Download, Trash2, X, ArrowRightLeft, Flashlight, ZoomIn, ImageUp } from 'lucide-react'
 import { locateImeis, registerTransfer } from '@/actions/stock'
 import { applyIntranetForTransfer, getIntranetAccounts } from '@/actions/intranet-write'
+import { checkKitShortage, type KitShortage } from '@/actions/accessory-stock'
 
 /**
  * PWA de picagem: lê IMEIs por QR / código de barras (câmara do telemóvel: BarcodeDetector do Chrome Android + jsQR para os QR
@@ -260,6 +261,17 @@ export function Picagem({ destinations, isAdmin, userName }: { destinations: Opt
   const byOrigin = origins.map((id) => ({ name: list.find((l) => l.warehouseId === id)!.warehouse, n: movable.filter((l) => l.warehouseId === id).length }))
   const skipped = list.filter((l) => !movable.includes(l))
 
+  // aviso: a origem não tem o kit todo (os acessórios ficariam negativos)
+  const [shortage, setShortage] = useState<KitShortage[]>([])
+  const movableKey = movable.map((l) => l.imei).join(',')
+  const originsKey = origins.join(',')
+  useEffect(() => {
+    if (!sheet || withAcc !== 'sim' || !to || !movableKey) { setShortage([]); return }
+    let alive = true
+    checkKitShortage({ imeis: movableKey, fromWarehouseIds: originsKey.split(','), toWarehouseId: to }).then((r) => alive && setShortage(r)).catch(() => {})
+    return () => { alive = false }
+  }, [sheet, withAcc, to, movableKey, originsKey])
+
   const openSheet = () => { setResult(null); setSheet(true); stopCamera() }
   const submit = () => start(async () => {
     const send = movable.map((l) => l.imei)
@@ -417,6 +429,13 @@ export function Picagem({ destinations, isAdmin, userName }: { destinations: Opt
                 Só o equipamento
               </label>
               <p className="text-[12px] text-fc-dark-60">Os acessórios do kit só se movimentam nas transferências do A1/A2 para o armazém de um técnico.</p>
+              {withAcc === 'sim' && shortage.length > 0 && (
+                <div className="space-y-1 border border-fc-warning bg-fc-warning/10 px-3 py-2 text-[14px]">
+                  <p><b>A origem não tem o kit todo</b> — ficaria negativo:</p>
+                  {shortage.map((s) => <p key={s.warehouse + s.item}>{s.warehouse}: {s.needed}× {s.item} (tem {s.available})</p>)}
+                  <button type="button" onClick={() => setWithAcc('nao')} className="mt-1 h-10 w-full rounded-[2px] border border-fc-dark-40 bg-white text-[14px] uppercase">Mudar para Só o equipamento</button>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

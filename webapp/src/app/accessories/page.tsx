@@ -53,6 +53,7 @@ export default async function AccessoriesStockPage({ searchParams }: Props) {
         subtitle="Quantidades por armazém: última contagem + receções, transferências e acessórios gastos/retomados nas intervenções"
         actions={<>
           {user.role === 'admin' && <Link href="/accessories/usage" className="inline-flex items-center border border-fc-dark-20 px-3 py-2 fc-small font-semibold uppercase hover:border-fc-light-60">Utilização / entradas</Link>}
+          {isAdmin && <Link href="/accessories/kits" className="inline-flex items-center border border-fc-dark-20 px-3 py-2 fc-small font-semibold uppercase hover:border-fc-light-60">Conferir kits (A1/A2)</Link>}
           {isAdmin && <AccessoryActions items={items} warehouses={warehouses} />}
         </>}
       />

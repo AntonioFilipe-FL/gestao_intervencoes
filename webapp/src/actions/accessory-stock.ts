@@ -189,3 +189,95 @@ export async function getAccessoryUsage(f: { warehouseId?: string; from?: string
     order by date desc, created_at desc
     limit 3000`
 }
+
+// ---------------------------------------------------------------------------
+// Conferência dos kits no A1/A2 e aviso de kit em falta nas transferências
+// ---------------------------------------------------------------------------
+
+export type KitCheckRow = {
+  warehouse_id: string; warehouse: string; item_id: string; item: string
+  expected: number; current: number; counted_at: string | null; detail: string
+}
+
+/**
+ * A1/A2: para cada acessório de kit, quantos devia haver pelos equipamentos em stock (nº de equipamentos × quantidade no kit)
+ * e quantos a app tem. Só informa — os acessórios soltos (a mais) podem existir.
+ */
+export async function getKitCheck() {
+  await requirePerm('accessories', 'read')
+  return sql<KitCheckRow[]>`
+    with wh as (select id, name from warehouses where active and (name ilike 'A1 %' or name ilike 'A2 %')),
+    eq as (
+      select c.warehouse_id, c.equipment_id, count(*)::int as n
+      from stock_current c join wh on wh.id = c.warehouse_id
+      where c.equipment_id is not null group by 1, 2),
+    expected as (
+      select eq.warehouse_id, am.item_id, sum(eq.n * k.quantity)::int as expected,
+             string_agg(eq.n || '× ' || e.name || case when k.quantity > 1 then ' (×' || k.quantity || ')' else '' end, ', ' order by e.name) as detail
+      from eq
+      join equipment_kit_items k on k.equipment_id = eq.equipment_id
+      join accessory_stock_map am on am.accessory_id = k.accessory_id
+      join equipment_list e on e.id = eq.equipment_id
+      group by 1, 2)
+    select x.warehouse_id, wh.name as warehouse, x.item_id, i.name as item, x.expected,
+           coalesce(s.quantity, 0)::int as current, s.counted_at::text, x.detail
+    from expected x
+    join wh on wh.id = x.warehouse_id
+    join accessory_stock_items i on i.id = x.item_id and i.active
+    left join accessory_stock s on s.item_id = x.item_id and s.warehouse_id = x.warehouse_id
+    order by wh.name, lower(i.name)`
+}
+
+/** Acerta (contagem) vários acessórios de uma vez — usado pela conferência dos kits */
+export async function applyKitCounts(lines: { itemId: string; warehouseId: string; quantity: number }[]) {
+  try {
+    const user = await requirePerm('accessories', 'write')
+    const ok = lines.filter((l) => l.itemId && l.warehouseId && Number.isInteger(l.quantity) && l.quantity >= 0)
+    if (!ok.length) throw new Error('Nada para acertar.')
+    if (ok.length !== lines.length) throw new Error('Há quantidades inválidas (têm de ser números inteiros ≥ 0).')
+    const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
+    await sql`insert into accessory_movements ${sql(ok.map((l) => ({
+      item_id: l.itemId, warehouse_id: l.warehouseId, kind: 'contagem', quantity: l.quantity, moved_at: date,
+      notes: 'Conferência de kits (A1/A2)', created_by: user.email, group_id: null,
+    })))}`
+    revalidatePath('/accessories')
+    return { ok: true as const, n: ok.length }
+  } catch (e) {
+    return { ok: false as const, error: (e as Error).message }
+  }
+}
+
+export type KitShortage = { warehouse: string; item: string; needed: number; available: number }
+
+/**
+ * Antes de uma transferência com "Equipamento e acessórios": o kit só acompanha do A1/A2 para o armazém de um técnico.
+ * Devolve os acessórios que a origem não tem em quantidade suficiente (o stock ficaria negativo).
+ */
+export async function checkKitShortage(input: { imeis: string; fromWarehouseIds: string[]; toWarehouseId: string }): Promise<KitShortage[]> {
+  await requirePerm('stock', 'read')
+  const imeis = [...new Set((input.imeis.match(/\d{15}/g) ?? []))]
+  if (!imeis.length || !input.toWarehouseId || !input.fromWarehouseIds.length) return []
+  const [toTech] = await sql<{ ok: boolean }[]>`
+    select exists (select 1 from warehouses w join technicians t on lower(btrim(t.name)) = lower(btrim(w.name))
+                   where w.id = ${input.toWarehouseId} and w.active) as ok`
+  if (!toTech?.ok) return []
+  return sql<KitShortage[]>`
+    with mv as (
+      select c.warehouse_id, c.equipment_id, count(*)::int as n
+      from stock_current c join warehouses w on w.id = c.warehouse_id
+      where c.imei = any(${imeis}) and c.warehouse_id = any(${input.fromWarehouseIds}) and c.warehouse_id <> ${input.toWarehouseId}
+        and (w.name ilike 'A1 %' or w.name ilike 'A2 %') and c.equipment_id is not null
+      group by 1, 2),
+    need as (
+      select mv.warehouse_id, am.item_id, sum(mv.n * k.quantity)::int as needed
+      from mv join equipment_kit_items k on k.equipment_id = mv.equipment_id
+      join accessory_stock_map am on am.accessory_id = k.accessory_id
+      group by 1, 2)
+    select w.name as warehouse, i.name as item, n.needed, coalesce(s.quantity, 0)::int as available
+    from need n
+    join warehouses w on w.id = n.warehouse_id
+    join accessory_stock_items i on i.id = n.item_id and i.active
+    left join accessory_stock s on s.item_id = n.item_id and s.warehouse_id = n.warehouse_id
+    where coalesce(s.quantity, 0) < n.needed
+    order by w.name, i.name`
+}
