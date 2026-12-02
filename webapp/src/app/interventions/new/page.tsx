@@ -33,7 +33,7 @@ export default async function NewInterventionPage({ searchParams }: { searchPara
 
   return (
     <div>
-      <InterventionForm referenceData={referenceData} billingRecipients={billingRecipients()} supportRecipients={supportRecipients()} clientOptions={clientOptions} validator={validator ?? null}
+      <InterventionForm referenceData={referenceData} billingRecipients={billingRecipients()} supportRecipients={supportRecipients()} clientOptions={clientOptions} validator={validator ?? null} canIntranet={user.role === 'admin'}
         prefill={prefill} />
     </div>
   )

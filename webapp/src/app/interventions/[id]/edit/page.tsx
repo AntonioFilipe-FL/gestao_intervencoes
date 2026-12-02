@@ -52,6 +52,7 @@ export default async function EditInterventionPage({ params }: Props) {
       supportRecipients={supportRecipients()}
       clientOptions={clientOptions}
       initial={{ id, values, billingNotified: !!row.billing_notified_at, supportNotified: !!row.support_notified_at }}
+      canIntranet={user.role === 'admin'}
     />
   )
 }

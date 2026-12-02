@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { createIntervention, updateIntervention } from '@/actions/interventions'
+import { applyIntranetForTransfer, getIntranetAccounts } from '@/actions/intranet-write'
 import { AccessoryPicker } from '@/components/interventions/AccessoryPicker'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { ImeiField } from '@/components/interventions/ImeiField'
@@ -36,6 +37,8 @@ interface Props {
   validator?: { id: string; name: string } | null
   /** nova intervenção pré-preenchida a partir de um formulário do Creator por confirmar */
   prefill?: { draftId: string; values: Partial<InterventionFormInput>; notes: string[] }
+  /** admin: pode atualizar na Intranet o equipamento retomado (matrícula do armazém de entrada e conta) */
+  canIntranet?: boolean
 }
 
 /** Configuração e DTC: só OK / NOK (um valor antigo diferente, vindo da Sheet, continua visível para não se perder) */
@@ -52,7 +55,7 @@ function okNokOptions(current?: string | null) {
   )
 }
 
-export function InterventionForm({ referenceData, billingRecipients, supportRecipients = [], clientOptions, initial, validator, prefill }: Props) {
+export function InterventionForm({ referenceData, billingRecipients, supportRecipients = [], clientOptions, initial, validator, prefill, canIntranet = false }: Props) {
   const editing = !!initial
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -248,12 +251,30 @@ export function InterventionForm({ referenceData, billingRecipients, supportReci
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // equipamento retomado: atualizar na Intranet (matrícula XX_Ay_ZZZ_12345 do armazém de entrada e, opcionalmente, a conta),
+  // como na Transferência do Stock — feito depois de gravar, quando o IMEI já está no armazém de entrada
+  const [retIntra, setRetIntra] = useState(false)
+  const [retIntraAcc, setRetIntraAcc] = useState('')
+  const [intraAccounts, setIntraAccounts] = useState<{ id: string; name: string }[] | null>(null)
+  useEffect(() => {
+    if (retIntra && intraAccounts === null) getIntranetAccounts(true).then(setIntraAccounts).catch(() => setIntraAccounts([]))
+  }, [retIntra, intraAccounts])
+  const retImei = String(watch('return_equipment_imei') ?? '').trim()
+  const retWh = watch('stock_entry_warehouse_id')
+  const canRetIntra = canIntranet && /^\d{15}$/.test(retImei) && !!retWh
+
   const onSubmit = async (values: InterventionFormValues) => {
     setLoading(true)
     try {
       const result = initial ? await updateIntervention(initial.id, values) : await createIntervention(values, prefill?.draftId)
       if (!result.success) throw new Error(result.error)
       if (result.emailWarning) alert(result.emailWarning)
+      if (canRetIntra && retIntra) {
+        const ir = await applyIntranetForTransfer({ imeis: [retImei], accountId: retIntraAcc || undefined })
+        if (!ir.ok) alert(`Intervenção gravada, mas a Intranet NÃO foi atualizada: ${ir.error}`)
+        else if (ir.failed.length) alert(`Intervenção gravada, mas a Intranet NÃO foi atualizada para ${retImei}: ${ir.failed[0].error}`)
+        else alert(`Intervenção gravada. Intranet: ${retImei} atualizado${retIntraAcc ? ' (matrícula e conta)' : ' (matrícula)'}.`)
+      }
       // formulário do Creator por confirmar: volta à lista dos que ainda faltam confirmar
       router.push(prefill ? '/interventions/drafts' : `/interventions/${result.id}`)
       router.refresh()
@@ -736,6 +757,21 @@ export function InterventionForm({ referenceData, billingRecipients, supportReci
                 />
               )}
             />
+            {canRetIntra && (
+              <div className="mt-2 space-y-2 border border-fc-dark-20 px-3 py-2">
+                <label className="flex items-center gap-2 fc-small font-semibold">
+                  <input type="checkbox" checked={retIntra} onChange={(e) => setRetIntra(e.target.checked)} />
+                  Atualizar o equipamento retomado na Intranet (matrícula XX_Ay_ZZZ_12345 do armazém de entrada)
+                </label>
+                {retIntra && (
+                  <div className="space-y-1.5">
+                    <Label>Transferir para a conta Intranet (opcional)</Label>
+                    <SearchableSelect options={(intraAccounts ?? []).map((a) => ({ value: a.id, label: a.name }))} value={retIntraAcc} onChange={setRetIntraAcc} placeholder="Manter a conta atual" />
+                    <p className="fc-small text-fc-dark-60">É feito logo a seguir a gravar a intervenção, para o IMEI {retImei}. A1/A2 → FL; y = 1 Venda / 2 Aluguer; ZZZ = NOS/VDF conforme o operador do cartão na Intranet. Os dados do equipamento (PIN, MSISDN, operador) não mudam.</p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
